@@ -1,61 +1,141 @@
-// Name Surname StudentID
-// Resources used: <every AI tool, website and book you used; details in comments where you used them>
+// Civan Ozer 251ADB130
+// Resources used: RTU Graded lab: Concurrent Chunk Sorting instructions and gosort_starter.zip; OpenAI ChatGPT (conversation link: https://chatgpt.com/share/6b1f939d-0af0-83eb-bf22-481b1a6e5a05); AI assistance is described in the comments below.
 
 package main
 
-// Fill in your details: plain ASCII, no spaces (for example "Anna", "Berzina", "221RDB123").
-const (
-	StudentName    = "Name"
-	StudentSurname = "Surname"
-	StudentID      = "StudentID"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
 )
 
-// Do not import "sort" or "slices" in this file. Sorting of chunks is done by
-// SortChunk (in given.go); merging is your own code.
+const (
+	StudentName    = "Civan"
+	StudentSurname = "Ozer"
+	StudentID      = "251ADB130"
+)
 
-// ChunkCount returns how many chunks n numbers are split into:
-// ceil(sqrt(n)), but never fewer than 4.                              (grade 4)
+// ChunkCount returns ceil(sqrt(n)), with a minimum of four chunks.
+// AI (ChatGPT): task supplied in the assignment: implement ChunkCount.
+// ChatGPT generated the integer binary search below (conversation link on line 2).
 func ChunkCount(n int) int {
-	// TODO
-	return 0
+	if n <= 16 {
+		return 4
+	}
+	lo, hi := 4, n
+	for lo < hi {
+		mid := lo + (hi-lo)/2
+		// mid*mid >= n, expressed without multiplication overflow.
+		if mid > (n-1)/mid {
+			hi = mid
+		} else {
+			lo = mid + 1
+		}
+	}
+	return lo
 }
 
-// SplitChunks splits nums into exactly k chunks, keeping the original order.
-// Chunk sizes differ by at most 1, and the larger chunks come first.  (grade 5)
+// SplitChunks returns exactly k chunks, with the larger ones first.
+// AI (ChatGPT): task supplied in the assignment: implement SplitChunks.
+// ChatGPT generated the quotient/remainder splitting logic (link on line 2).
 func SplitChunks(nums []int, k int) [][]int {
-	// TODO
-	return nil
+	chunks := make([][]int, k)
+	base, extra := len(nums)/k, len(nums)%k
+	start := 0
+	for i := range chunks {
+		size := base
+		if i < extra {
+			size++
+		}
+		end := start + size
+		// Limit capacity to this chunk's own range.
+		chunks[i] = nums[start:end:end]
+		start = end
+	}
+	return chunks
 }
 
-// MergeTwo merges two sorted slices into one new sorted slice.        (grade 6)
+// MergeTwo merges two sorted slices without changing either input.
+// AI (ChatGPT): task supplied in the assignment: implement MergeTwo.
+// ChatGPT generated the two-index merge (link on line 2).
 func MergeTwo(a, b []int) []int {
-	// TODO
-	return nil
+	result := make([]int, 0, len(a)+len(b))
+	i, j := 0, 0
+	for i < len(a) && j < len(b) {
+		if a[i] <= b[j] {
+			result = append(result, a[i])
+			i++
+		} else {
+			result = append(result, b[j])
+			j++
+		}
+	}
+	result = append(result, a[i:]...)
+	result = append(result, b[j:]...)
+	return result
 }
 
-// MergeAll merges any number of sorted chunks into one sorted slice.  (grade 7)
+// MergeAll combines sorted chunks by recursively merging balanced groups.
+// AI (ChatGPT): task supplied in the assignment: implement MergeAll.
+// ChatGPT generated the balanced merge to avoid repeatedly merging a growing
+// prefix on large inputs (link on line 2).
 func MergeAll(chunks [][]int) []int {
-	// TODO
-	return nil
+	switch len(chunks) {
+	case 0:
+		return nil
+	case 1:
+		return MergeTwo(nil, chunks[0])
+	default:
+		mid := len(chunks) / 2
+		return MergeTwo(MergeAll(chunks[:mid]), MergeAll(chunks[mid:]))
+	}
 }
 
-// SortChunks calls sortFn on every chunk, each in its own goroutine,
-// and returns only after all of them have finished.                   (grade 8)
+// SortChunks runs one goroutine for each chunk and waits for every call.
+// AI (ChatGPT): task supplied in the assignment: implement SortChunks.
+// ChatGPT generated this loop using the WaitGroup example in section 6 of
+// the RTU instructions (link on line 2).
 func SortChunks(chunks [][]int, sortFn func([]int)) {
-	// TODO
+	var wg sync.WaitGroup
+	for _, chunk := range chunks {
+		wg.Add(1)
+		go func(c []int) {
+			defer wg.Done()
+			sortFn(c)
+		}(chunk)
+	}
+	wg.Wait()
 }
 
-// ConcurrentSort returns a new sorted slice with the numbers from nums,
-// using ChunkCount, SplitChunks, SortChunks (with SortChunk) and MergeAll.
-// nums itself must not change.                                        (grade 9)
+// ConcurrentSort returns a sorted result without modifying nums.
+// AI (ChatGPT): task supplied in the assignment: implement ConcurrentSort.
+// ChatGPT generated the copy and function pipeline (link on line 2).
 func ConcurrentSort(nums []int) []int {
-	// TODO
-	return nil
+	work := make([]int, len(nums))
+	copy(work, nums)
+	k := ChunkCount(len(work))
+	chunks := SplitChunks(work, k)
+	SortChunks(chunks, SortChunk)
+	return MergeAll(chunks)
 }
 
-// ParseNumbers reads one integer per line from text. Blank lines are
-// skipped. An invalid line returns an error that names its line number. (grade 10)
+// ParseNumbers reads one integer per nonblank line and reports the first error.
+// AI (ChatGPT): task supplied in the assignment: implement ParseNumbers.
+// ChatGPT generated the parsing loop using the RTU section 6 suggestions
+// (strings.Split, strings.TrimSpace, strconv.Atoi, fmt.Errorf; link on line 2).
 func ParseNumbers(text string) ([]int, error) {
-	// TODO
-	return nil, nil
+	var nums []int
+	for i, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		n, err := strconv.Atoi(line)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: invalid integer %q", i+1, line)
+		}
+		nums = append(nums, n)
+	}
+	return nums, nil
 }
